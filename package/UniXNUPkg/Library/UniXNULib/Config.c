@@ -1511,14 +1511,32 @@ TryVolume (
   IN EFI_HANDLE  Volume
   )
 {
-  EFI_STATUS  Status;
-  CHAR8       *Text;
-  UINTN       Size;
-  TOML_NODE   *Root;
-  CHAR8       Error[96];
+  EFI_STATUS                  Status;
+  CHAR8                       *Text;
+  UINTN                       Size;
+  TOML_NODE                   *Root;
+  CHAR8                       Error[96];
+  EFI_DEVICE_PATH_PROTOCOL    *DevicePath;
+  CHAR16                      *PathText;
+
+  PathText = NULL;
+  if (!EFI_ERROR (gBS->HandleProtocol (Volume, &gEfiDevicePathProtocolGuid, (VOID **)&DevicePath))) {
+    PathText = ConvertDevicePathToText (DevicePath, FALSE, FALSE);
+  }
+
+  UniXNULog (
+    "config: trying volume %p path %s",
+    (VOID *)Volume,
+    (PathText != NULL) ? PathText : L"<none>"
+    );
+  if (PathText != NULL) {
+    FreePool (PathText);
+    PathText = NULL;
+  }
 
   Status = UniXNUReadFile (Volume, (CONST CHAR16 *)PcdGetPtr (PcdUniXNUConfigPath), (VOID **)&Text, &Size);
   if (EFI_ERROR (Status)) {
+    UniXNULog ("config: volume %p no readable %s (%r)", (VOID *)Volume, (CONST CHAR16 *)PcdGetPtr (PcdUniXNUConfigPath), Status);
     return FALSE;
   }
 

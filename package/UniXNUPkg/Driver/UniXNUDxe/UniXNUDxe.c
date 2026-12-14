@@ -24,7 +24,9 @@
 #include <Library/UefiLib.h>
 #include <Library/UefiRuntimeServicesTableLib.h>
 #include <Protocol/FirmwareVolume2.h>
+#include <Protocol/BlockIo.h>
 #include <Protocol/LoadedImage.h>
+#include <Protocol/SimpleFileSystem.h>
 
 #define OPTION_ATTRIBUTES  (EFI_VARIABLE_NON_VOLATILE | EFI_VARIABLE_BOOTSERVICE_ACCESS | EFI_VARIABLE_RUNTIME_ACCESS)
 
@@ -34,6 +36,92 @@
 //
 STATIC CONST CHAR16  mFirmwareMarker[] = L"unixnu:firmware";
 STATIC CONST CHAR16  mDescription[]    = L"UniXNU";
+
+//
+// DIAG2 SD-PROBE (diagnostic build only, remove after the SD investigation):
+// logs whether the SdccDxe gate GUID b8cd6c00-40a6-7855-1cad-0da12edc5b57 is
+// present at UniXNUDxe dispatch time, signals the gSdCardInitGuid event the
+// SdccDxe entry point registers for, and dumps BlockIo/SimpleFileSystem
+// handles with their device paths so a missing SD handle is visible in
+// mu-log.bin (DBGC ring) even when SdccDxe itself stays silent.
+//
+STATIC EFI_GUID  mSdccGateGuid = {
+  0xb8cd6c00, 0x40a6, 0x7855, { 0x1c, 0xad, 0x0d, 0xa1, 0x2e, 0xdc, 0x5b, 0x57 }
+};
+STATIC EFI_GUID  mSdCardInitGuidDiag = {
+  0xb7972c36, 0x8a4c, 0x4a56, { 0x8b, 0x02, 0x11, 0x59, 0xb5, 0x2d, 0x4b, 0xfb }
+};
+STATIC EFI_EVENT  mSdProbeEvent;
+
+STATIC
+VOID
+SdProbeNotify (
+  IN EFI_EVENT  Event,
+  IN VOID       *Context
+  )
+{
+  DEBUG ((DEBUG_ERROR, "SD-PROBE: SdCardInit event received\n"));
+}
+
+STATIC
+VOID
+SdProbe (
+  VOID
+  )
+{
+  EFI_STATUS  Status;
+  VOID        *Interface;
+  EFI_HANDLE  *Handles;
+  UINTN       Count;
+  UINTN       Index;
+  CHAR16      *Text;
+
+  Status = gBS->LocateProtocol (&mSdccGateGuid, NULL, &Interface);
+  DEBUG ((DEBUG_ERROR, "SD-PROBE: b8cd locate status %r\n", Status));
+
+  Status = gBS->CreateEventEx (
+                  EVT_NOTIFY_SIGNAL,
+                  TPL_CALLBACK,
+                  SdProbeNotify,
+                  NULL,
+                  &mSdCardInitGuidDiag,
+                  &mSdProbeEvent
+                  );
+  DEBUG ((DEBUG_ERROR, "SD-PROBE: CreateEventEx SdCardInit status %r\n", Status));
+  if (!EFI_ERROR (Status)) {
+    Status = gBS->SignalEvent (mSdProbeEvent);
+    DEBUG ((DEBUG_ERROR, "SD-PROBE: SignalEvent status %r\n", Status));
+    gBS->CloseEvent (mSdProbeEvent);
+  }
+
+  Status = gBS->LocateHandleBuffer (ByProtocol, &gEfiBlockIoProtocolGuid, NULL, &Count, &Handles);
+  DEBUG ((DEBUG_ERROR, "SD-PROBE: BlockIo count %u status %r\n", (UINT32)Count, Status));
+  if (!EFI_ERROR (Status)) {
+    for (Index = 0; Index < Count; Index++) {
+      Text = ConvertDevicePathToText (DevicePathFromHandle (Handles[Index]), FALSE, FALSE);
+      DEBUG ((DEBUG_ERROR, "SD-PROBE: BlockIo[%u] handle %p path %s\n", (UINT32)Index, Handles[Index], Text));
+      if (Text != NULL) {
+        FreePool (Text);
+      }
+    }
+
+    FreePool (Handles);
+  }
+
+  Status = gBS->LocateHandleBuffer (ByProtocol, &gEfiSimpleFileSystemProtocolGuid, NULL, &Count, &Handles);
+  DEBUG ((DEBUG_ERROR, "SD-PROBE: SimpleFileSystem count %u status %r\n", (UINT32)Count, Status));
+  if (!EFI_ERROR (Status)) {
+    for (Index = 0; Index < Count; Index++) {
+      Text = ConvertDevicePathToText (DevicePathFromHandle (Handles[Index]), FALSE, FALSE);
+      DEBUG ((DEBUG_ERROR, "SD-PROBE: SFS[%u] handle %p path %s\n", (UINT32)Index, Handles[Index], Text));
+      if (Text != NULL) {
+        FreePool (Text);
+      }
+    }
+
+    FreePool (Handles);
+  }
+}
 
 STATIC
 BOOLEAN
@@ -155,6 +243,8 @@ UniXNUDxeEntry (
   VOID                      *Existing;
   UINTN                     ExistingSize;
   BOOLEAN                   Found;
+
+  SdProbe ();
 
   Path = FindApplication (ImageHandle);
   if (Path == NULL) {

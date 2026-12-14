@@ -38,7 +38,7 @@ def compile_shim(uefi, base, size, requires_header, scratch):
     if offset != len(shim):
         raise Error('a literal pool or padding separates the _Payload label from the appended firmware volume')
     if requires_header and (shim[56:60] != b'ARM\x64' or struct.unpack_from('<QQ', shim, 8) != (base, len(shim) + size)):
-        raise Error('the ARM64 image header does not describe the shim plus the firmware volume')
+        raise Error(f'the ARM64 image header does not describe the shim plus the firmware volume: magic={shim[56:60]!r}, qwords@8={struct.unpack_from("<QQ", shim, 8)}, want=({base}, {len(shim) + size})')
     return shim
 
 

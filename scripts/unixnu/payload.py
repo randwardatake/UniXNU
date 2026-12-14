@@ -64,7 +64,9 @@ def check_data_input(ctx, data):
         selected = ctx.device / 'configs' / ctx.config_name
         if selected.is_file():
             config = parse_config(selected.read_text())
-    if config.get('XNU_OWNER_DATA_MOUNT'):
+    # gts7xlwifi: a board whose Data is a volume on its own storage (CONFIG_XNU_STORAGE_DATA_VOLUME, the T970's APFS image on
+    # sda40 mounted by its own patch) publishes no RAM seed, so it has none to pass.
+    if config.get('XNU_OWNER_DATA_MOUNT') and not config.get('XNU_STORAGE_DATA_VOLUME'):
         raise Error('CONFIG_XNU_OWNER_DATA_MOUNT requires --data-ramdisk FILE (or [build] data_ramdisk); '
                     'persistent Data still needs its original seed to publish the volume')
 

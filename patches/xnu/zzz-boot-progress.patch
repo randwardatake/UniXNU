@@ -249,7 +249,7 @@
  	mach_exception_data_type_t codes[2]  = {EXC_ARM_BREAKPOINT};
  	mach_msg_type_number_t     numcodes  = 2;
  
-+	boot_progress_user_breakpoint(state, esr);
++	if (boot_progress_user_breakpoint(state, esr)) return;
  #if __has_feature(ptrauth_calls)
  	if (ESR_EC(esr) == ESR_EC_BRK_AARCH64 &&
  	    brk_comment_is_ptrauth(ISS_BRK_COMMENT(esr))) {
@@ -285,7 +285,7 @@
 +void boot_progress_stage(const char *);
 +void boot_progress_irq(uint64_t, uint64_t, uint64_t);
 +void boot_progress_poll(void);
-+void boot_progress_user_breakpoint(void *, unsigned);
++int boot_progress_user_breakpoint(void *, unsigned);
 +void boot_progress_user_abort(void *, unsigned, uint64_t);
 +void boot_progress_critical_exit(int, char *, unsigned long);
 +void boot_progress_process_stage(int, const char *, const char *);
@@ -299,7 +299,7 @@
 +#define boot_progress_stage(s) ((void)0)
 +#define boot_progress_irq(...) ((void)0)
 +#define boot_progress_poll() ((void)0)
-+#define boot_progress_user_breakpoint(...) ((void)0)
++#define boot_progress_user_breakpoint(...) 0
 +#define boot_progress_user_abort(...) ((void)0)
 +#define boot_progress_critical_exit(...) ((void)0)
 +#define boot_progress_process_stage(...) ((void)0)

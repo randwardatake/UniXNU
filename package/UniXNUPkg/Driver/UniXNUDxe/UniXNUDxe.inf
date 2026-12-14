@@ -45,8 +45,10 @@
   gEfiGlobalVariableGuid              ## SOMETIMES_PRODUCES ## Variable:L"Boot####" L"BootOrder"
 
 [Protocols]
+  gEfiBlockIoProtocolGuid             ## CONSUMES
   gEfiFirmwareVolume2ProtocolGuid     ## CONSUMES
   gEfiLoadedImageProtocolGuid         ## CONSUMES
+  gEfiSimpleFileSystemProtocolGuid    ## CONSUMES
 
 [Pcd]
   gUniXNUPkgTokenSpaceGuid.PcdUniXNUApplicationFile
