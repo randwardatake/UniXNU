@@ -126,8 +126,19 @@ def main():
     if not no_daemon:
         files.append(('bin/adrenoprobed', 0o755, (PLUGIN / 'adrenoprobed').read_bytes()))
     for plist in sorted(PLUGIN.glob('*.plist')) if not no_daemon else []:
-        if not plist.name.endswith('-entitlements.plist'):   # build input, not a launchd job
-            files.append(('daemons/' + plist.name, 0o644, plist.read_bytes()))
+        if plist.name.endswith('-entitlements.plist'):   # build input, not a launchd job
+            continue
+        # Never pack a plist that shadows a stock Apple daemon job: the kernel
+        # overlays daemons/ onto /System/Library/LaunchDaemons, so a com.apple.*
+        # name or Label would replace a sealed system job. Reject loudly rather
+        # than silently dropping it (Boot22 shadow-plist audit).
+        if plist.name.startswith('com.apple.'):
+            sys.exit(f'Refusing shadow daemon plist {plist.name}: use a unique non-Apple label (e.g. org.blu-sharky.adrenoprobed.plist)')
+        job = plistlib.loads(plist.read_bytes())
+        label = job.get('Label', '') if isinstance(job, dict) else ''
+        if isinstance(label, str) and label.startswith('com.apple.'):
+            sys.exit(f'Refusing daemon plist {plist.name} with shadowing Label {label!r}')
+        files.append(('daemons/' + plist.name, 0o644, plist.read_bytes()))
     if wallpaper:
         for path in sorted(p for p in wallpaper.rglob('*') if p.is_file()):
             files.append(('wallpaper/' + path.relative_to(wallpaper).as_posix(), 0o644, path.read_bytes()))

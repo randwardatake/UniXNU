@@ -176,18 +176,17 @@ subprocess.run(['codesign', '--verify', '--strict', daemon], check=True)
 detail = subprocess.run(['codesign', '--display', '--verbose=4', daemon], capture_output=True, text=True, check=True).stderr
 daemon_cdhash = re.search(r'^CDHash=([a-f0-9]{40})$', detail, re.M)[1]
 assert re.search(r'^Page size=4096$', detail, re.M)
-(OUT / 'org.blu-sharky.adrenoprobed.plist').write_bytes(plistlib.dumps(dict(
+# Only our own unique daemon job is emitted. Never shadow a stock Apple job
+# (com.apple.*): the overlay would replace sealed system definitions in the
+# LaunchDaemons union (display FDR loader / bluetoothd), risking duplicate
+# labels and silently altered stock behaviour. Boot22 proved launchd runs
+# and enumerates the overlay with its own name, so no shadow is needed;
+# scripts/make-gpu-addon.py rejects any com.apple.* plist as a second guard.
+daemon_job = dict(
     Label='org.blu-sharky.adrenoprobed', ProgramArguments=['/private/var/ngpu/bin/adrenoprobed'], RunAtLoad=True,
-    KeepAlive=False, ThrottleInterval=30, UserName='root', StandardErrorPath='/dev/null'), fmt=plistlib.FMT_XML))
-# launchd may enumerate the directory without our overlay's new names, so the same job is also offered under the name of an existing,
-# non-essential RunAtLoad job (the display FDR loader: root, no MachServices): the overlay answers a lookup of that name first.
-(OUT / 'com.apple.iomfb_fdr_loader.plist').write_bytes(plistlib.dumps(dict(
-    Label='com.apple.iomfb_fdr_loader', ProgramArguments=['/private/var/ngpu/bin/adrenoprobed'], RunAtLoad=True,
-    KeepAlive=False, LimitLoadToSessionType='System', ProcessType='Interactive', StandardErrorPath='/dev/null'), fmt=plistlib.FMT_XML))
-# Bluetooth is unused on this board; its job is RunAtLoad and was seen to be exec'd on every boot (the exec observer lists bluetoothd).
-(OUT / 'com.apple.bluetoothd.plist').write_bytes(plistlib.dumps(dict(
-    Label='com.apple.bluetoothd', ProgramArguments=['/private/var/ngpu/bin/adrenoprobed'], RunAtLoad=True, KeepAlive=False,
-    ProcessType='Interactive', StandardErrorPath='/dev/null'), fmt=plistlib.FMT_XML))
+    KeepAlive=False, ThrottleInterval=30, UserName='root', StandardErrorPath='/dev/null')
+assert not daemon_job['Label'].startswith('com.apple.'), 'daemon job must not shadow a stock Apple label'
+(OUT / 'org.blu-sharky.adrenoprobed.plist').write_bytes(plistlib.dumps(daemon_job, fmt=plistlib.FMT_XML))
 (OUT / 'trust.json').write_text(json.dumps(dict(cdhash=cdhash, daemon_cdhash=daemon_cdhash, turnip_cdhash=turnip_cdhash, bundle='NativeAdrenoMetal.bundle',
     executable_bytes=exe.stat().st_size, purpose='owner-built plugin and probe daemon; trusted only through an extra owner trust module'),
     indent=2) + '\n')
